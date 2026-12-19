@@ -44,6 +44,8 @@ local MockState = {
 	uniques = {},
 	botIds = {},
 	realProfiles = {},
+	inventories = {}, -- partner name (lowercase) -> their inventory, kept between mock trades
+	given = {}, -- partner name (lowercase) -> uniques they already traded to you
 }
 
 local SettingsHelper = load("SettingsHelper")
@@ -513,6 +515,18 @@ local function completeTrade(state)
 		inventory[item.category][item.unique] = item
 	end
 	ClientData.update("inventory", inventory)
+	-- What they traded you is gone from their side for good, in this trade's leftovers and in every later one.
+	local partnerKey = tostring(state.sender.Name):lower()
+	local givenSet = MockState.given[partnerKey] or {}
+	MockState.given[partnerKey] = givenSet
+	local theirs = MockState.inventories[partnerKey]
+	for _, item in state.sender_offer.items do
+		givenSet[item.unique] = true
+		local bucket = theirs and theirs[item.category]
+		if bucket then bucket[item.unique] = nil end
+		bucket = MockState.partnerInventory[item.category]
+		if bucket then bucket[item.unique] = nil end
+	end
 	table.insert(MockState.tradeRecords, {
 		trade_id = state.trade_id, timestamp = os.time(), trade_type = "direct_trade",
 		sender_user_id = state.sender.UserId, sender_name = state.sender.Name, sender_items = state.sender_offer.items,
@@ -2341,13 +2355,18 @@ function startTrade(theyAccepted)
 	TradeApp:show_scam_warning()
 
 	MockState.partner, MockState.lastPartner, MockState.addedPets, MockState.suggestions = partner, partner.Name, {}, {}
-	MockState.partnerInventory, MockState.peeked = buildPartnerInventory(), false
+	-- The same partner keeps the same inventory next time, minus whatever they already traded you.
+	local partnerKey = partner.Name:lower()
+	MockState.inventories[partnerKey] = MockState.inventories[partnerKey] or buildPartnerInventory()
+	MockState.partnerInventory, MockState.peeked = MockState.inventories[partnerKey], false
+	local givenSet = MockState.given[partnerKey] or {}
 	for _, pet in mockProfilePets and mockProfilePets() or {} do
-		MockState.partnerInventory[pet.category] = MockState.partnerInventory[pet.category] or {}
-		MockState.partnerInventory[pet.category][pet.unique] = pet
+		if not givenSet[pet.unique] then
+			MockState.partnerInventory[pet.category] = MockState.partnerInventory[pet.category] or {}
+			MockState.partnerInventory[pet.category][pet.unique] = pet
+		end
 	end
 	MockState.tradeActive, MockState.actionToken = true, MockState.actionToken + 1
-	setTradeRequests("No One")
 	MockState.tradeId = HttpService:GenerateGUID(false)
 	TradeApp:_overwrite_local_trade_state({
 		trade_id = MockState.tradeId, current_stage = "negotiation", offer_version = 0,
