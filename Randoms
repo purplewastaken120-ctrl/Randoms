@@ -1749,8 +1749,10 @@ function addTeaRandom()
 	if #tea == 0 then return end
 	local copies, kind, potions, age = teaRandomCount
 	for _ = 1, 12 do
-		kind, potions, age = tea[math.random(#tea)], PARTNER_PETS.rollPotions(), math.random() < 0.5 and 6 or math.random(1, 5)
-		if math.random() < PARTNER_PETS.neonChance then potions.N, age = true, 6 end
+		-- Only normal, ride (R) or fly ride (FR): never neon, mega or fly-only.
+		local roll = math.random()
+		potions = roll < 0.9 and {} or roll < 0.96 and { R = true } or { F = true, R = true }
+		kind, age = tea[math.random(#tea)], math.random() < 0.5 and 6 or math.random(1, 5)
 		if not PARTNER_PETS.isMidTier(newPet(kind, potions, age)) then break end
 	end
 	task.spawn(function()
